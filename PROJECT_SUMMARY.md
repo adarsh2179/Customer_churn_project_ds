@@ -4,7 +4,7 @@
 
 ## Executive Summary
 
-This project delivers an end-to-end data science, machine learning, and business intelligence pipeline built on 7,043 customer accounts to address subscription customer attrition (churn). 
+This project delivers an end-to-end data science, machine learning microservice, and business intelligence platform built on 7,043 customer accounts to address subscription customer attrition (churn). 
 
 In recurring revenue businesses, acquiring a new customer is five to seven times more expensive than retaining an existing one. Standard machine learning models trained on churn data frequently fall into the "accuracy trap": because roughly 73.5% of customers stay, an uncalibrated model can achieve ~80% accuracy while failing to detect nearly half of the customers who actually leave.
 
@@ -12,9 +12,12 @@ This project addresses that gap through:
 1. A leak-free Scikit-Learn `ColumnTransformer` preprocessing pipeline.
 2. Cost-sensitive training (`class_weight='balanced'`) and 5-fold cross-validated grid search tuning, lifting churn detection recall from 50.80% to 74.60%.
 3. Decision threshold analysis demonstrating that operating at a probability cutoff of 0.30 significantly reduces lost revenue.
-4. An SQLite relational layer to enable non-Python analysts to query high-risk segments.
-5. An interactive Power BI dashboard (`.pbix`) categorizing accounts into actionable risk tiers (Low, Medium, High).
-6. A forward-looking enterprise architecture outlining how Generative AI agent swarms and Causal ML can automate personalized interventions.
+4. A production-ready Python package (`src/`) and serialized model artifact (`models/churn_model.joblib`).
+5. A deployable FastAPI microservice (`app.py`) with Swagger documentation for real-time inference.
+6. A working GenAI Retention Copilot (`src/retention_copilot.py`) that translates risk probabilities into root-cause diagnoses, customer lifetime value calculations, and personalized customer win-back emails.
+7. An SQLite relational layer (`customer_churn.db`) to enable non-Python analysts to query high-risk segments.
+8. An interactive Power BI dashboard (`.pbix`) categorizing accounts into actionable risk tiers (Low, Medium, High).
+9. Automated unit and integration testing (`tests/`) and containerized Docker deployment (`Dockerfile`).
 
 ---
 
@@ -33,7 +36,7 @@ This project addresses that gap through:
 - **Service Type**: Fiber optic customers show a **41.89% churn rate**, driven by higher monthly charges ($70 to $100+) without bundled protective services like TechSupport or OnlineSecurity.
 
 ### 3. Leak-Free Preprocessing Pipeline
-- Wrapped all feature transformations inside a Scikit-Learn `ColumnTransformer` to ensure test-fold isolation.
+- Wrapped all feature transformations inside a Scikit-Learn `ColumnTransformer` (`src/pipeline.py`) to ensure test-fold isolation.
 - Scaled 4 continuous numerical features using `StandardScaler`.
 - Encoded 15 categorical features using `OneHotEncoder(drop='first', handle_unknown='ignore')`, producing 30 non-collinear features.
 
@@ -65,9 +68,17 @@ This project addresses that gap through:
   - Medium Risk: $0.30 \le P(\text{churn}) \le 0.60$ (1,680 customers)
   - High Risk: $P(\text{churn}) > 0.60$ (1,243 customers)
 
-### 8. Executive Reporting (Power BI)
+### 8. Production FastAPI Serving & GenAI Retention Copilot
+- Packaged the inference logic into `src/predict.py` and exposed it via a REST API microservice in `app.py`.
+- Developed `src/retention_copilot.py` to bridge classification probabilities with real-world action, synthesizing Customer Lifetime Value ($CLV$), maximum allowable discount budgets, executive root causes, and personalized retention email copy.
+
+### 9. Executive Reporting (Power BI)
 - Exported scored data to `PowerBI_Customer_Churn_Data.csv` and connected it to `customer_churn_project_power_bi_dashboard.pbix`.
 - Created drill-down views by contract, tenure, and payment method, along with a prioritized high-risk customer watchlist for direct outreach.
+
+### 10. Automated Testing and Containerization
+- Built automated tests in `tests/` checking pipeline behavior, probability range compliance ($0 \le P \le 1$), and copilot generation.
+- Created `Dockerfile` and `requirements.txt` enabling reproducible single-command container deployment.
 
 ---
 
@@ -84,34 +95,6 @@ This project addresses that gap through:
 
 ---
 
-## Senior Architect Perspective: The Enterprise Horizon
-
-In production environments, predicting customer churn is only half the problem. A machine learning model outputs a probability, but account managers need to know:
-1. **Why** is the account at risk?
-2. **What** specific intervention will prevent them from leaving?
-3. **Is it financially rational** to offer a discount given their lifetime value?
-
-To address these questions, this project incorporates an enterprise modernization blueprint:
-
-1. **Multi-Agent Retention Swarm (LangGraph + Gemini / LLMs)**:
-   - A Diagnostics Agent reads individual customer data and TreeSHAP attributions to generate root-cause explanations in plain English.
-   - An Incentive Optimizer Agent cross-references Customer Lifetime Value ($CLV$) against allowable discount budgets.
-   - An Outreach Copywriter Agent generates personalized email, SMS, or call-center scripts matching the customer's specific grievance.
-   - A Policy Guardrail Agent ensures discounts adhere to enterprise commercial limits before dispatch.
-
-2. **Causal ML and Uplift Modeling (`EconML`)**:
-   - Moves from predictive modeling ($P(Y=1)$) to prescriptive modeling by estimating the Individual Treatment Effect ($\tau_i$).
-   - Segregates customers into *Persuadables* (who only stay if contacted), *Sure Things* (stay anyway), *Lost Causes* (leave anyway), and *Sleeping Dogs* (contacting them triggers churn). This prevents wasting retention budgets on the wrong accounts.
-
-3. **Streaming Feature Store and Real-Time Serving**:
-   - Uses Feast to bridge batch data with real-time events (e.g. recent failed payments, high latency events, negative support tickets).
-   - Serves predictions via a low-latency FastAPI microservice using ONNX runtime.
-
-4. **Continuous Learning and Drift Monitoring**:
-   - Integrates Evidently AI to track data drift (shifts in pricing or customer demographics) and concept drift (decay in model discrimination), triggering automated retraining pipelines.
-
----
-
 ## Conclusion
 
-This project demonstrates a production-grade approach to churn analytics: handling raw data anomalies, preventing leakage through Scikit-Learn pipelines, solving class imbalance with cost-sensitive tuning, and turning raw predictions into relational cohorts and executive reporting. It bridges the gap between statistical modeling and commercial decision-making.
+This project demonstrates a production-grade approach to churn analytics: handling raw data anomalies, preventing leakage through Scikit-Learn pipelines, solving class imbalance with cost-sensitive tuning, and turning raw predictions into relational cohorts, REST API endpoints, GenAI retention interventions, and executive Power BI reporting.
