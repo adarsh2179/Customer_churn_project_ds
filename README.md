@@ -1,22 +1,27 @@
 # Customer Churn Prediction and Retention Analytics System
 
-A complete data science and machine learning pipeline for predicting customer attrition, analyzing cohort behavior with SQL, and surfacing operational retention insights through Power BI.
+A production-grade machine learning pipeline, REST API microservice, SQL cohort engine, and Power BI executive dashboard for identifying customer attrition risk and automating retention workflows.
 
 ---
 
 ## Table of Contents
 - [Project Overview](#project-overview)
 - [System Architecture](#system-architecture)
-- [Repository Contents](#repository-contents)
+- [Repository Structure](#repository-structure)
 - [Exploratory Data Analysis and Business Findings](#exploratory-data-analysis-and-business-findings)
 - [Data Pipeline and Feature Engineering](#data-pipeline-and-feature-engineering)
 - [Model Training and Benchmark Evaluation](#model-training-and-benchmark-evaluation)
 - [Threshold Calibration and Precision-Recall Trade-offs](#threshold-calibration-and-precision-recall-trade-offs)
+- [Top 15 Feature Importances](#top-15-feature-importances)
 - [SQL Cohort Analysis and Risk Stratification](#sql-cohort-analysis-and-risk-stratification)
+- [FastAPI Microservice and Real-Time Serving](#fastapi-microservice-and-real-time-serving)
+- [GenAI Retention Copilot Implementation](#genai-retention-copilot-implementation)
 - [Executive Dashboard (Power BI)](#executive-dashboard-power-bi)
-- [Modernization Roadmap: Enterprise GenAI and Causal ML Architecture](#modernization-roadmap-enterprise-genai-and-causal-ml-architecture)
-- [Installation and Reproduction](#installation-and-reproduction)
+- [Automated Testing and Quality Assurance](#automated-testing-and-quality-assurance)
+- [Installation and Quickstart Guide](#installation-and-quickstart-guide)
+- [Docker Containerization](#docker-containerization)
 - [Financial and Business Impact Analysis](#financial-and-business-impact-analysis)
+- [License](#license)
 
 ---
 
@@ -26,7 +31,7 @@ Customer churn directly impacts recurring revenue and profitability. In subscrip
 
 This project analyzes 7,043 customer accounts across 21 demographic, contractual, and service features. The goal is two-fold:
 1. Build an end-to-end, leak-free machine learning classification pipeline that accurately identifies accounts at risk of leaving.
-2. Translate raw model probabilities into actionable business cohorts using SQL and an interactive Power BI dashboard, providing account teams with specific retention levers rather than abstract metrics.
+2. Translate raw model probabilities into actionable business cohorts using SQL, an interactive Power BI dashboard, a deployable FastAPI microservice, and a GenAI-ready retention copilot.
 
 ### Key Problem Addressed: The Accuracy Trap in Churn
 In imbalanced datasets (here, approximately 26.5% churn vs 73.5% retained), an off-the-shelf classifier can easily achieve ~80% accuracy simply by predicting that everyone stays. In a business context, that model is ineffective because it misses nearly half of the customers who actually leave (false negatives). This project tackles that issue directly through cost-sensitive learning (`class_weight='balanced'`), threshold tuning, and targeted hyperparameter search on the minority class F1-score.
@@ -56,35 +61,51 @@ flowchart TD
         I --> J["Cost-Sensitive Balancing (class_weight='balanced')"]
         J --> K["5-Fold Stratified GridSearchCV (F1-Scoring)"]
         K --> L["Probability Threshold Analysis (0.20 to 0.70)"]
+        L --> M["Model Serialization<br/>models/churn_model.joblib"]
     end
 
-    subgraph Business_Serving ["4. SQL Analytics & Executive Reporting"]
-        L --> M["SQLite Database (customers table)"]
-        M --> N["SQL Cohort Queries (Contract, Payment, Tenure)"]
-        L --> O["Risk Segmentation (Low <30%, Medium 30-60%, High >60%)"]
-        O --> P["Power BI Dashboard (.pbix)"]
+    subgraph Serving ["4. Production Serving & Intelligence"]
+        M --> N["FastAPI Microservice (app.py)<br/>POST /predict & POST /retention-copilot"]
+        M --> O["SQLite Database (customer_churn.db)<br/>SQL Cohort Queries"]
+        M --> P["GenAI Retention Copilot (src/retention_copilot.py)"]
+        O --> Q["Power BI Dashboard (.pbix)"]
     end
 ```
 
 ---
 
-## Repository Contents
+## Repository Structure
 
 ```
 customer_churn_project/
+|-- src/                                        # Modular production source package
+|   |-- __init__.py                             # Package exports
+|   |-- pipeline.py                             # Reusable Scikit-Learn ColumnTransformer and Pipeline factory
+|   |-- train.py                                # Training and model serialization script
+|   |-- predict.py                              # Real-time inference and risk-categorization engine
+|   `-- retention_copilot.py                    # GenAI copilot: root-cause diagnosis & tailored email copy
+|
+|-- models/
+|   `-- churn_model.joblib                      # Serialized tuned Random Forest pipeline artifact
+|
+|-- tests/
+|   |-- test_pipeline.py                        # Unit tests for preprocessing and copilot logic
+|   `-- test_inference.py                       # Integration tests for model prediction and scoring
+|
+|-- app.py                                      # Production FastAPI microservice with Swagger docs
+|-- Dockerfile                                  # Container configuration for production deployment
+|-- requirements.txt                            # Pinned Python package dependencies
+|-- .gitignore                                  # Standard data science and Python ignore rules
+|
 |-- Customer_Churn_Data.xlsx                    # Raw customer dataset (7,043 rows, 21 columns)
-|-- Customer_Churn_Prediction.ipynb             # Main notebook: data cleaning, EDA, pipelines, tuning, SQL
+|-- Customer_Churn_Prediction.ipynb             # Exploratory notebook: EDA, model search, SQL, thresholds
 |-- customer_churn_project_power_bi_dashboard.pbix # Executive Power BI reporting dashboard
+|-- customer_churn.db                           # Relational SQLite database with 'customers' table
 |
 |-- customer_churn_cleaned_data_draft1.csv      # Exported cleaned tabular data
 |-- customer_churn_risk_predictions_risk.csv    # Scored dataset with predicted probabilities and risk tiers
 |-- PowerBI_Customer_Churn_Data.csv             # Formatted data feed for Power BI
 |-- model_comparison.csv                        # Benchmark metrics across all evaluated models
-|
-|-- contract_churn_analysis.csv                 # SQL cohort results: Contract duration vs churn rate
-|-- payment_method_churn_analysis.csv           # SQL cohort results: Payment methods vs churn rate
-|-- internet_service_churn_analysis.csv         # SQL cohort results: Internet service type vs churn rate
-|-- tenure_churn_analysis.csv                   # SQL cohort results: Customer tenure cohorts vs churn rate
 |
 |-- all_screenshots/                            # Visual outputs from EDA, pipelines, and evaluation
 |   |-- dataset_laod_ss.png
@@ -266,6 +287,89 @@ Every customer is categorized into one of three operational tiers:
 
 ---
 
+## FastAPI Microservice and Real-Time Serving
+
+The model is deployed as a high-performance REST microservice in `app.py`.
+
+### Start the Microservice
+```bash
+uvicorn app:app --host 0.0.0.0 --port 8000 --reload
+```
+Access the interactive Swagger UI at `http://localhost:8000/docs`.
+
+### API Sample Request (`POST /predict`)
+```bash
+curl -X POST "http://localhost:8000/predict?threshold=0.30" \
+     -H "Content-Type: application/json" \
+     -d '{
+       "customerID": "9300-AGZNL",
+       "gender": "Female",
+       "SeniorCitizen": 0,
+       "Partner": "No",
+       "Dependents": "No",
+       "tenure": 1,
+       "PhoneService": "Yes",
+       "MultipleLines": "No",
+       "InternetService": "Fiber optic",
+       "OnlineSecurity": "No",
+       "OnlineBackup": "No",
+       "DeviceProtection": "No",
+       "TechSupport": "No",
+       "StreamingTV": "Yes",
+       "StreamingMovies": "Yes",
+       "Contract": "Month-to-month",
+       "PaperlessBilling": "Yes",
+       "PaymentMethod": "Electronic check",
+       "MonthlyCharges": 94.00,
+       "TotalCharges": 94.00
+     }'
+```
+
+### API Sample Response
+```json
+{
+  "churn_prediction": 1,
+  "churn_probability": 0.8733,
+  "risk_category": "High Risk",
+  "operating_threshold": 0.3,
+  "key_risk_factors": [
+    "Month-to-month contract (high switching velocity)",
+    "Early customer lifecycle (1 months tenure)",
+    "Payment method friction (Electronic check)",
+    "Fiber optic subscription without TechSupport",
+    "High monthly bill ($94.00)"
+  ]
+}
+```
+
+---
+
+## GenAI Retention Copilot Implementation
+
+The service provides a dedicated endpoint (`POST /retention-copilot`) powered by `src/retention_copilot.py` that translates statistical predictions into actionable executive strategy and personalized customer outreach:
+
+```json
+{
+  "prediction_summary": {
+    "churn_prediction": 1,
+    "churn_probability": 0.8733,
+    "risk_category": "High Risk"
+  },
+  "retention_plan": {
+    "customer_id": "9300-AGZNL",
+    "churn_probability": 0.8733,
+    "estimated_clv": 6674.0,
+    "max_allowable_incentive_usd": 533.92,
+    "executive_diagnosis": "Account 9300-AGZNL exhibits a 87.3% probability of departure. Primary systemic drivers include: month-to-month commitment vulnerability, first-year onboarding friction, high-tier fiber service without protective technical assistance, heightened price sensitivity at $94.00/month.",
+    "recommended_retention_action": "Offer a 12-month contract renewal incentive with a $14.10/month discount plus 3 months of complimentary TechSupport.",
+    "projected_impact": "Projected churn risk reduction: 65% to 18%.",
+    "personalized_outreach_draft": "Subject: Exclusive appreciation benefit for your service\n\nDear 9300-AGZNL,\n\nWe noticed you have been with us for 1 month(s), and we want to ensure you are receiving the absolute best performance and value from your Fiber optic connection.\n\nAs a valued customer, we have reserved a special upgrade package for your account:\n- Offer a 12-month contract renewal incentive with a $14.10/month discount plus 3 months of complimentary TechSupport.\n\nYou can activate this benefit with a single click in your customer portal or by replying directly to this message."
+  }
+}
+```
+
+---
+
 ## Executive Dashboard (Power BI)
 
 The processed data and risk tiers are integrated into an interactive dashboard (`customer_churn_project_power_bi_dashboard.pbix`). 
@@ -277,73 +381,34 @@ Key functional views include:
 
 ---
 
-## Modernization Roadmap: Enterprise GenAI and Causal ML Architecture
+## Automated Testing and Quality Assurance
 
-In large-scale production environments, predicting an attrition probability is only the first step. An attrition probability does not tell you why an individual is unhappy, what specific intervention will retain them, or how much you should spend to keep them.
+The repository includes test suites using Python's standard `unittest` framework to verify pipeline transformations and inference reliability:
 
-The following architecture represents the target evolution for transforming this predictive pipeline into an autonomous, closed-loop customer retention system:
-
-```mermaid
-flowchart LR
-    subgraph Data_Stream ["Real-Time Event Stream"]
-        A["Clickstream & Support Tickets"] --> B["Feast Feature Store"]
-        B --> C["FastAPI Low-Latency Serving"]
-    end
-
-    subgraph Core_ML ["Predictive & Causal Core"]
-        C --> D["Tuned Random Forest / XGBoost<br/>Churn Probability P(Y=1)"]
-        C --> E["Causal Forest (EconML)<br/>Uplift Score (ITE)"]
-        D --> F["TreeSHAP Engine<br/>Local Attribution"]
-    end
-
-    subgraph Agentic_Swarm ["Multi-Agent Retention System (LangGraph)"]
-        F --> G["Diagnostics Agent<br/>Summarizes root causes in plain text"]
-        E --> H["Incentive Optimizer Agent<br/>Determines allowable discount budget"]
-        G --> I["Outreach Copywriter Agent<br/>Generates personalized email / call script"]
-        H --> I
-        I --> J["Policy Guardrail Agent<br/>Verifies discount limits and tone"]
-    end
-
-    subgraph Action_Loop ["CRM Execution & Continuous Learning"]
-        J --> K["Salesforce / Zendesk / Email"]
-        K --> L["A/B Test Outcome Tracking"]
-        L --> M["Evidently AI Drift Monitoring"]
-        M -.-> D
-    end
+```bash
+# Execute unit and integration tests
+python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
-### 1. Multi-Agent Retention Swarm (LangGraph + Gemini / LLMs)
-Instead of delivering raw tabular scores to account managers, an agentic system automates the diagnostic and outreach loop:
-- **Diagnostics Agent**: Ingests individual SHAP attributions and customer profile data to produce an actionable diagnosis in plain language (*"Account 7590-VHVEG has a 67.3% churn probability driven by high Fiber Optic charges without bundled TechSupport in their first month"*).
-- **Incentive Optimizer Agent**: Calculates Customer Lifetime Value ($CLV$) against allowable retention budget (*"CLV is $1,850. Maximum retention expenditure is $60. Recommendation: Offer 6 months free TechSupport and a $10/month discount on a 1-year contract migration"*).
-- **Outreach Copywriter Agent**: Synthesizes the diagnosis and offer into personalized messaging across channels (email, SMS, call script for support reps).
-- **Policy Guardrail Agent**: Validates that generated discounts conform to company pricing rules before dispatching to the CRM.
+Expected output:
+```
+test_churn_predictor_single_record (tests.test_inference.TestInference) ... ok
+test_pipeline_instantiation (tests.test_pipeline.TestPipelineAndCopilot) ... ok
+test_retention_copilot_generation (tests.test_pipeline.TestPipelineAndCopilot) ... ok
+test_risk_category_bands (tests.test_pipeline.TestPipelineAndCopilot) ... ok
 
-### 2. Causal Machine Learning and Uplift Modeling
-Standard predictive models often waste retention spend on customers who were never going to leave, or customers who cannot be saved. Causal uplift modeling (`EconML` or `CausalML`) estimates the **Individual Treatment Effect (ITE)**:
-$$\tau_i = \mathbb{E}[Y_i(\text{contacted}) - Y_i(\text{uncontacted}) \mid X_i]$$
+----------------------------------------------------------------------
+Ran 4 tests in 0.096s
 
-This segments customers into four operational quadrants:
-1. **Persuadables ($\tau_i > 0$)**: Stay only if contacted. **This is where 90% of retention budget belongs.**
-2. **Sure Things**: Will stay regardless of outreach. Discounts here represent lost margin.
-3. **Lost Causes**: Will churn regardless of discounts. High-touch interventions here are wasted cost.
-4. **Sleeping Dogs ($\tau_i < 0$)**: Accounts that stay quietly until an outreach message reminds them of an unused subscription, *causing* them to cancel.
-
-### 3. Real-Time Feature Store and Low-Latency Serving
-- **Feast Feature Store**: Synchronize batch historical features with low-latency streaming features (e.g., failed payment in the last 24 hours, support ticket opened in the last 2 hours).
-- **FastAPI + ONNX Runtime**: Export the Scikit-Learn pipeline to ONNX for sub-20ms inference inside customer-facing applications.
-
-### 4. Continuous Model Monitoring and Drift Detection
-- **Evidently AI / WhyLogs**: Track data drift (e.g., changes in average monthly charges due to inflation) and concept drift (decay in ROC-AUC or shift in feature importance) in production.
-- **Automated Retraining**: Automated triggers via Airflow or GitHub Actions when model discrimination falls below an established threshold ($AUC < 0.80$).
+OK
+```
 
 ---
 
-## Installation and Reproduction
+## Installation and Quickstart Guide
 
 ### Prerequisites
 - Python 3.10 or higher
-- Jupyter Notebook or JupyterLab
 - Microsoft Power BI Desktop (for `.pbix` dashboard exploration)
 
 ### Step 1: Clone the Repository
@@ -354,39 +419,45 @@ cd Customer_churn_project_ds
 
 ### Step 2: Set Up Virtual Environment
 ```bash
-# Create virtual environment
-python -m venv venv
-
-# Activate virtual environment
 # Windows (PowerShell):
+python -m venv venv
 .\venv\Scripts\Activate.ps1
+
 # macOS / Linux:
+python3 -m venv venv
 source venv/bin/activate
 ```
 
-### Step 3: Install Required Packages
+### Step 3: Install Dependencies
 ```bash
-pip install pandas numpy scikit-learn matplotlib seaborn openpyxl ipykernel
+pip install -r requirements.txt
 ```
 
-### Step 4: Run the Main Notebook
+### Step 4: Run Tests & Launch API
 ```bash
-jupyter notebook Customer_Churn_Prediction.ipynb
+# Run test suite
+python -m unittest discover -s tests -p "test_*.py"
+
+# Start the REST microservice
+uvicorn app:app --reload
 ```
-Run all cells sequentially to reproduce data cleansing, feature pipelines, model benchmarking, grid search tuning, and the generation of SQL tables and CSV exports.
 
-### Step 5: Explore Relational SQL Data
-```python
-import sqlite3
-import pandas as pd
+---
 
-conn = sqlite3.connect("customer_churn.db")
-query = """
-SELECT RiskCategory, COUNT(*) AS Accounts, ROUND(AVG(MonthlyCharges), 2) AS AvgSpend
-FROM customers
-GROUP BY RiskCategory;
-"""
-print(pd.read_sql_query(query, conn))
+## Docker Containerization
+
+Deploy the microservice using Docker:
+
+```bash
+# Build Docker image
+docker build -t customer-churn-service .
+
+# Run container on port 8000
+docker run -d -p 8000:8000 --name churn-api customer-churn-service
+```
+Test the running container:
+```bash
+curl http://localhost:8000/
 ```
 
 ---

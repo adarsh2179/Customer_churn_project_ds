@@ -1,0 +1,7 @@
+Model,Accuracy,Precision,Recall,F1 Score,ROC-AUC
+Logistic Regression,0.807,0.6604,0.5615,0.6069,0.8422
+Balanced Logistic Regression,0.7388,0.5052,0.7834,0.6143,0.8417
+Decision Tree,0.7253,0.4825,0.4786,0.4805,0.646
+Random Forest,0.7899,0.6291,0.508,0.5621,0.8259
+Balanced Random Forest,0.7885,0.6267,0.5027,0.5579,0.8242
+Tuned Random Forest,0.7665,0.5439,0.746,0.6291,0.8405
