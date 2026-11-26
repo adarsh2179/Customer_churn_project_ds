@@ -1,12 +1,12 @@
 """
 FastAPI Microservice for Customer Churn Prediction and Retention Intelligence.
-Provides real-time scoring, risk tiering, and GenAI retention copilot recommendations.
+Provides real-time scoring, batch predictions, health checks, and GenAI retention copilots.
 """
 
-from fastapi import FastAPI, HTTPException
+import time
+from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 from typing import Optional, Dict, Any, List
-import pandas as pd
 from src.predict import ChurnPredictor
 from src.retention_copilot import RetentionCopilot
 
@@ -15,6 +15,8 @@ app = FastAPI(
     description="Enterprise API providing real-time customer attrition probability scoring and GenAI retention copilots.",
     version="1.0.0",
 )
+
+START_TIME = time.time()
 
 class CustomerPayload(BaseModel):
     customerID: Optional[str] = "CUST-1001"
@@ -38,11 +40,18 @@ class CustomerPayload(BaseModel):
     MonthlyCharges: float = Field(89.85, description="Monthly amount charged to customer")
     TotalCharges: float = Field(179.70, description="Total cumulative amount charged to customer")
 
+class PredictionResponse(BaseModel):
+    churn_prediction: int
+    churn_probability: float
+    risk_category: str
+    operating_threshold: float
+    key_risk_factors: List[str]
+
 # Lazy-loaded predictor
 predictor = None
 copilot = RetentionCopilot()
 
-def get_predictor():
+def get_predictor() -> ChurnPredictor:
     global predictor
     if predictor is None:
         predictor = ChurnPredictor()
@@ -55,18 +64,51 @@ def root():
         "status": "online",
         "version": "1.0.0",
         "endpoints": {
-            "predict": "POST /predict",
+            "health": "GET /health",
+            "predict_single": "POST /predict",
+            "predict_batch": "POST /predict/batch",
             "retention_copilot": "POST /retention-copilot",
             "docs": "/docs"
         }
     }
 
-@app.post("/predict")
-def predict_churn(payload: CustomerPayload, threshold: float = 0.30):
+@app.get("/health")
+def health_check():
+    engine_loaded = False
+    try:
+        get_predictor()
+        engine_loaded = True
+    except Exception:
+        pass
+
+    return {
+        "status": "healthy" if engine_loaded else "degraded",
+        "uptime_seconds": round(time.time() - START_TIME, 2),
+        "model_loaded": engine_loaded,
+        "default_decision_threshold": 0.30,
+        "api_version": "1.0.0",
+    }
+
+def to_dict(payload: BaseModel) -> Dict[str, Any]:
+    return payload.model_dump() if hasattr(payload, "model_dump") else payload.dict()
+
+@app.post("/predict", response_model=PredictionResponse)
+def predict_churn(payload: CustomerPayload, threshold: float = Query(0.30, ge=0.0, le=1.0)):
     try:
         engine = get_predictor()
-        result = engine.predict(payload.dict(), threshold=threshold)
+        result = engine.predict(to_dict(payload), threshold=threshold)
         return result[0]
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/predict/batch", response_model=List[PredictionResponse])
+def predict_churn_batch(payloads: List[CustomerPayload], threshold: float = Query(0.30, ge=0.0, le=1.0)):
+    if not payloads:
+        raise HTTPException(status_code=400, detail="Empty payload list received.")
+    try:
+        engine = get_predictor()
+        data = [to_dict(p) for p in payloads]
+        return engine.predict(data, threshold=threshold)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -74,9 +116,10 @@ def predict_churn(payload: CustomerPayload, threshold: float = 0.30):
 def run_retention_copilot(payload: CustomerPayload):
     try:
         engine = get_predictor()
-        pred = engine.predict(payload.dict(), threshold=0.30)[0]
+        p_dict = to_dict(payload)
+        pred = engine.predict(p_dict, threshold=0.30)[0]
         prob = pred["churn_probability"]
-        copilot_plan = copilot.generate_retention_plan(payload.dict(), prob)
+        copilot_plan = copilot.generate_retention_plan(p_dict, prob)
         return {
             "prediction_summary": pred,
             "retention_plan": copilot_plan

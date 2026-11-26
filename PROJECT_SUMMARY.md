@@ -68,8 +68,10 @@ This project addresses that gap through:
   - Medium Risk: $0.30 \le P(\text{churn}) \le 0.60$ (1,680 customers)
   - High Risk: $P(\text{churn}) > 0.60$ (1,243 customers)
 
-### 8. Production FastAPI Serving & GenAI Retention Copilot
-- Packaged the inference logic into `src/predict.py` and exposed it via a REST API microservice in `app.py`.
+### 8. Production FastAPI Serving, CLI Tool & GenAI Retention Copilot
+- Packaged inference logic into `src/predict.py` with both single-record and batch DataFrame prediction, as well as a standalone CLI batch-scoring tool (`python -m src.predict --input input.csv --output scored.csv`).
+- Exposed the service via a REST API microservice in `app.py` supporting `GET /health`, `POST /predict`, `POST /predict/batch`, and `POST /retention-copilot`.
+- Serialized model provenance and evaluation metrics to `models/model_metadata.json` for MLOps tracking.
 - Developed `src/retention_copilot.py` to bridge classification probabilities with real-world action, synthesizing Customer Lifetime Value ($CLV$), maximum allowable discount budgets, executive root causes, and personalized retention email copy.
 
 ### 9. Executive Reporting (Power BI)
@@ -77,7 +79,7 @@ This project addresses that gap through:
 - Created drill-down views by contract, tenure, and payment method, along with a prioritized high-risk customer watchlist for direct outreach.
 
 ### 10. Automated Testing and Containerization
-- Built automated tests in `tests/` checking pipeline behavior, probability range compliance ($0 \le P \le 1$), and copilot generation.
+- Built an 18-test suite in `tests/` verifying pipeline transformations, novel categorical encoding resilience, probability range compliance ($0 \le P \le 1$), decision threshold boundaries, copilot output structures, and REST API contract endpoints.
 - Created `Dockerfile` and `requirements.txt` enabling reproducible single-command container deployment.
 
 ---

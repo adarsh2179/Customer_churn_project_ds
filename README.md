@@ -86,11 +86,14 @@ customer_churn_project/
 |   `-- retention_copilot.py                    # GenAI copilot: root-cause diagnosis & tailored email copy
 |
 |-- models/
-|   `-- churn_model.joblib                      # Serialized tuned Random Forest pipeline artifact
+|   |-- churn_model.joblib                      # Serialized tuned Random Forest pipeline artifact
+|   `-- model_metadata.json                     # Model provenance, hyperparameters, and evaluation metrics
 |
 |-- tests/
-|   |-- test_pipeline.py                        # Unit tests for preprocessing and copilot logic
-|   `-- test_inference.py                       # Integration tests for model prediction and scoring
+|   |-- test_pipeline.py                        # Feature transformation and encoding resilience tests
+|   |-- test_inference.py                       # Single, batch, threshold, and fallback inference tests
+|   |-- test_copilot.py                         # GenAI retention copilot and CLV calculation tests
+|   `-- test_api.py                             # FastAPI REST endpoints and payload validation tests
 |
 |-- app.py                                      # Production FastAPI microservice with Swagger docs
 |-- Dockerfile                                  # Container configuration for production deployment
@@ -342,6 +345,36 @@ curl -X POST "http://localhost:8000/predict?threshold=0.30" \
 }
 ```
 
+### Batch Prediction Endpoint (`POST /predict/batch`)
+```bash
+curl -X POST "http://localhost:8000/predict/batch?threshold=0.30" \
+     -H "Content-Type: application/json" \
+     -d '[
+       {"customerID": "CUST-01", "tenure": 2, "MonthlyCharges": 95.0, "Contract": "Month-to-month"},
+       {"customerID": "CUST-02", "tenure": 60, "MonthlyCharges": 25.0, "Contract": "Two year"}
+     ]'
+```
+
+### Health Check Endpoint (`GET /health`)
+```bash
+curl http://localhost:8000/health
+```
+```json
+{
+  "status": "healthy",
+  "uptime_seconds": 124.5,
+  "model_loaded": true,
+  "default_decision_threshold": 0.3,
+  "api_version": "1.0.0"
+}
+```
+
+### Batch Scoring CLI Tool
+For automated ETL cron jobs or offline scoring without starting the API server:
+```bash
+python -m src.predict --input customer_churn_cleaned_data_draft1.csv --output scored_output.csv --threshold 0.30
+```
+
 ---
 
 ## GenAI Retention Copilot Implementation
@@ -392,13 +425,27 @@ python -m unittest discover -s tests -p "test_*.py" -v
 
 Expected output:
 ```
-test_churn_predictor_single_record (tests.test_inference.TestInference) ... ok
-test_pipeline_instantiation (tests.test_pipeline.TestPipelineAndCopilot) ... ok
-test_retention_copilot_generation (tests.test_pipeline.TestPipelineAndCopilot) ... ok
-test_risk_category_bands (tests.test_pipeline.TestPipelineAndCopilot) ... ok
+test_batch_prediction_endpoint (tests.test_api.TestAPIEndpoints) ... ok
+test_health_endpoint (tests.test_api.TestAPIEndpoints) ... ok
+test_invalid_payload_error_handling (tests.test_api.TestAPIEndpoints) ... ok
+test_retention_copilot_endpoint (tests.test_api.TestAPIEndpoints) ... ok
+test_root_endpoint (tests.test_api.TestAPIEndpoints) ... ok
+test_single_prediction_endpoint (tests.test_api.TestAPIEndpoints) ... ok
+test_high_risk_customer_plan (tests.test_copilot.TestRetentionCopilot) ... ok
+test_low_risk_customer_plan (tests.test_copilot.TestRetentionCopilot) ... ok
+test_zero_tenure_boundary_safety (tests.test_copilot.TestRetentionCopilot) ... ok
+test_batch_dataframe_prediction (tests.test_inference.TestInference) ... ok
+test_decision_threshold_boundaries (tests.test_inference.TestInference) ... ok
+test_missing_features_fallback_resilience (tests.test_inference.TestInference) ... ok
+test_risk_category_bands (tests.test_inference.TestInference) ... ok
+test_single_customer_prediction (tests.test_inference.TestInference) ... ok
+test_feature_list_definitions (tests.test_pipeline.TestPipeline) ... ok
+test_pipeline_architecture_components (tests.test_pipeline.TestPipeline) ... ok
+test_preprocessor_fitting_and_transformation (tests.test_pipeline.TestPipeline) ... ok
+test_unknown_categorical_values_resilience (tests.test_pipeline.TestPipeline) ... ok
 
 ----------------------------------------------------------------------
-Ran 4 tests in 0.096s
+Ran 18 tests in 0.622s
 
 OK
 ```
